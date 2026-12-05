@@ -25,6 +25,7 @@ import {
   optionToBoolean,
   validateProcessInputs,
 } from '../../utils/validation';
+import { getOutputTargetParams } from '../../utils/outputTarget';
 
 interface SubmitJobsProps {
   app?: JupyterFrontEnd;
@@ -45,6 +46,8 @@ export const SubmitJobs = ({ app, initialData }: SubmitJobsProps): JSX.Element =
   const [formInputs, setFormInputs] = useState<Record<string, any>>({});
   const [submitting, setSubmitting] = useState(false);
   const [jobTag, setJobTag] = useState<string>('');
+  const [outputBucket, setOutputBucket] = useState<string>('');
+  const [outputPrefix, setOutputPrefix] = useState<string>('');
   const [queues, setQueues] = useState<string[]>([]);
   const [selectedQueue, setSelectedQueue] = useState<string>('');
   const [loadingQueues, setLoadingQueues] = useState(false);
@@ -346,6 +349,7 @@ export const SubmitJobs = ({ app, initialData }: SubmitJobsProps): JSX.Element =
       tag: jobTag,
       queue: selectedQueue,
       inputs: inputParams,
+      ...getOutputTargetParams(outputBucket, outputPrefix),
     };
 
     const command = buildSubmitNotebookCode(data);
@@ -367,6 +371,7 @@ export const SubmitJobs = ({ app, initialData }: SubmitJobsProps): JSX.Element =
         inputs: inputParams,
         queue: selectedQueue,
         tag: jobTag,
+        ...getOutputTargetParams(outputBucket, outputPrefix),
       })) as ProcessExecutionSuccessResponse;
       Notification.success(`Job submitted successfully. Job ID: \n ${response.jobID}`, {
         autoClose: false,
@@ -382,6 +387,9 @@ export const SubmitJobs = ({ app, initialData }: SubmitJobsProps): JSX.Element =
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (error: any) {
       const message = error?.detail || 'Failed to submit job.';
+      if (error?.status === 403 && outputBucket.trim()) {
+        setValidationErrors({ outputBucket: message });
+      }
       Notification.error(message, { autoClose: false });
     } finally {
       setSubmitting(false);
@@ -512,6 +520,44 @@ export const SubmitJobs = ({ app, initialData }: SubmitJobsProps): JSX.Element =
                 size="small"
                 value={jobTag}
                 onChange={(e) => setJobTag(e.target.value)}
+                sx={{ width: '100%' }}
+              />
+            </div>
+
+            <div className="form-group">
+              <TextField
+                id="output-bucket"
+                label="Output bucket"
+                type="text"
+                size="small"
+                value={outputBucket}
+                onChange={(e) => {
+                  setOutputBucket(e.target.value);
+                  setValidationErrors((prev) => {
+                    const updated = { ...prev };
+                    delete updated.outputBucket;
+                    return updated;
+                  });
+                }}
+                error={!!validationErrors.outputBucket}
+                helperText={
+                  validationErrors.outputBucket ||
+                  'Optional. You must belong to an organization with write access to it.'
+                }
+                sx={{ width: '100%' }}
+              />
+            </div>
+
+            <div className="form-group">
+              <TextField
+                id="output-prefix"
+                label="Output prefix"
+                type="text"
+                size="small"
+                disabled={!outputBucket.trim()}
+                value={outputPrefix}
+                onChange={(e) => setOutputPrefix(e.target.value)}
+                helperText="Optional, requires an output bucket. Defaults to your username."
                 sx={{ width: '100%' }}
               />
             </div>
@@ -692,6 +738,8 @@ export const SubmitJobs = ({ app, initialData }: SubmitJobsProps): JSX.Element =
                 setSelectedProcessName('');
                 setProcessDetails(null);
                 setJobTag('');
+                setOutputBucket('');
+                setOutputPrefix('');
                 setSelectedQueue('');
                 setValidationErrors({});
               }}
