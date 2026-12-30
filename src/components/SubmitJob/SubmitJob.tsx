@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Notification } from '@jupyterlab/apputils';
 import { JupyterFrontEnd } from '@jupyterlab/application';
-import { Autocomplete, TextField, Tooltip, Switch, Box } from '@mui/material';
+import { Autocomplete, TextField, Tooltip, MenuItem } from '@mui/material';
 import InfoIcon from '@mui/icons-material/Info';
 import { useMaapApi } from '../../hooks/useMaapApi';
 import {
@@ -17,6 +17,14 @@ import {
   copyTextToClipboard,
   getProcessIdFromLinks,
 } from '../../utils/generic';
+import {
+  BOOLEAN_OPTIONS,
+  booleanToOption,
+  getInputDefaultValue,
+  isEmptyInputValue,
+  optionToBoolean,
+  validateProcessInputs,
+} from '../../utils/validation';
 
 interface SubmitJobsProps {
   app?: JupyterFrontEnd;
@@ -275,20 +283,7 @@ export const SubmitJobs = ({ app, initialData }: SubmitJobsProps): JSX.Element =
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const initialInputs: Record<string, any> = {};
       Object.entries(processDetails.inputs).forEach(([key, input]) => {
-        if (input.default !== undefined && input.default !== null) {
-          switch (input.type?.toLowerCase()) {
-            case 'boolean':
-              initialInputs[key] = String(input.default).toLowerCase() === 'true' ? true : false;
-              break;
-            case 'number':
-              initialInputs[key] = Number(input.default);
-              break;
-            default:
-              initialInputs[key] = String(input.default);
-          }
-        } else {
-          initialInputs[key] = null;
-        }
+        initialInputs[key] = getInputDefaultValue(input);
       });
       setFormInputs((prev) => ({
         ...initialInputs,
@@ -322,40 +317,7 @@ export const SubmitJobs = ({ app, initialData }: SubmitJobsProps): JSX.Element =
       setShowTokenModal(true);
     }
 
-    if (processDetails && processDetails.inputs) {
-      Object.entries(processDetails.inputs).forEach(([key, input]) => {
-        const value = formInputs[key] || null;
-
-        // Make sure required fields are not null
-        if (!input?.optional && value == null) {
-          console.log('Value is null and should not be: ', key, value);
-          errors[key] = `Input value required. Cannot be null.`;
-        }
-
-        // Validate process inputs against their types defined in the process definition
-        if (value) {
-          switch (input.type?.toLowerCase()) {
-            case 'number':
-              if (isNaN(Number(value))) {
-                errors[key] = `Incorrect type: expected number`;
-              }
-              break;
-            case 'boolean':
-              if (typeof value !== 'boolean') {
-                errors[key] = `Incorrect type: expected boolean`;
-              }
-              break;
-            case 'text':
-              if (typeof value !== 'string') {
-                errors[key] = `Incorrect type: expected string`;
-              }
-              break;
-            default:
-              break;
-          }
-        }
-      });
-    }
+    Object.assign(errors, validateProcessInputs(processDetails?.inputs, formInputs));
 
     setValidationErrors(errors);
     return Object.keys(errors).length === 0;
@@ -369,7 +331,7 @@ export const SubmitJobs = ({ app, initialData }: SubmitJobsProps): JSX.Element =
       const isOptional = inputDef?.optional === true;
 
       // If value is null/empty and field is optional, skip it
-      if ((value === null || value === '' || value === undefined) && isOptional) {
+      if (isEmptyInputValue(value) && isOptional) {
         return;
       }
       inputParams[key] = value;
@@ -653,40 +615,38 @@ export const SubmitJobs = ({ app, initialData }: SubmitJobsProps): JSX.Element =
                   )}
                 </label>
                 {input.type?.toLowerCase() === 'boolean' ? (
-                  <Box>
-                    <Switch
-                      checked={Boolean(formInputs[inputKey])}
-                      onChange={(e) => {
-                        setFormInputs((prev) => ({
-                          ...prev,
-                          [inputKey]: e.target.checked ? true : false,
-                        }));
-                        // Clear error for this field when user toggles
-                        if (validationErrors[inputKey]) {
-                          setValidationErrors((prev) => {
-                            const updated = { ...prev };
-                            delete updated[inputKey];
-                            return updated;
-                          });
-                        }
-                      }}
-                    />
-                    {validationErrors[inputKey] && (
-                      <p
-                        style={{
-                          margin: '4px 0 0 0',
-                          fontSize: '11px',
-                          color: '#ef5350',
-                        }}
-                      >
-                        {validationErrors[inputKey]}
-                      </p>
-                    )}
-                  </Box>
+                  <TextField
+                    id={inputKey}
+                    select
+                    size="small"
+                    value={booleanToOption(formInputs[inputKey])}
+                    onChange={(e) => {
+                      setFormInputs((prev) => ({
+                        ...prev,
+                        [inputKey]: optionToBoolean(e.target.value),
+                      }));
+                      if (validationErrors[inputKey]) {
+                        setValidationErrors((prev) => {
+                          const updated = { ...prev };
+                          delete updated[inputKey];
+                          return updated;
+                        });
+                      }
+                    }}
+                    error={!!validationErrors[inputKey]}
+                    helperText={validationErrors[inputKey]}
+                    sx={{ width: '100%' }}
+                  >
+                    {BOOLEAN_OPTIONS.map((option) => (
+                      <MenuItem key={option} value={option}>
+                        {option}
+                      </MenuItem>
+                    ))}
+                  </TextField>
                 ) : (
                   <TextField
                     id={inputKey}
-                    type="text"
+                    type={input.type?.toLowerCase() === 'number' ? 'number' : 'text'}
                     placeholder={input.placeholder}
                     size="small"
                     defaultValue={input.default ?? null}
@@ -694,7 +654,12 @@ export const SubmitJobs = ({ app, initialData }: SubmitJobsProps): JSX.Element =
                     onChange={(e) => {
                       setFormInputs((prev) => ({
                         ...prev,
-                        [inputKey]: e.target.value,
+                        [inputKey]:
+                          input.type?.toLowerCase() === 'number'
+                            ? e.target.value === ''
+                              ? null
+                              : Number(e.target.value)
+                            : e.target.value,
                       }));
                       if (validationErrors[inputKey]) {
                         setValidationErrors((prev) => {
