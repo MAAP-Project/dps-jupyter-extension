@@ -128,33 +128,13 @@ export const calculateDuration = (
   }
 };
 
-export const getOutputWorkspacePath = (output: Record<string, unknown>[]): string | undefined => {
-  // Find the S3 key to which the output was written
-  let s3Key = null;
-  for (const item of output) {
-    s3Key = Object.values(item).find(
-      (val): val is string => typeof val === 'string' && val.startsWith('s3://')
-    );
-    if (s3Key) break;
-  }
-
-  if (!s3Key) return;
-
-  // Jobs that have completed successfully will have their outputs written to a different
-  // bucket than jobs that have failed and are triaged
-  if (s3Key.includes('dps_output')) {
-    return 'my-private-bucket/' + s3Key.slice(s3Key.indexOf('dps_output'));
-  } else if (s3Key.includes('triaged_job')) {
-    return 'triaged-jobs/' + s3Key.slice(s3Key.indexOf('triaged_job') + 'triaged_job/'.length);
-  } else {
-    console.warn('Unexpected S3 key does not map to dps_output or triaged_job: ', s3Key);
-    return null;
-  }
-};
-
 export const buildSubmitNotebookCode = (data: JobExecution) => {
   const formattedInputs = JSON.stringify(data.inputs, null, 2).replace(/\n/g, '\n    ');
-  return `maap.submit_job(process_id=${data.processID},\nqueue=${JSON.stringify(data.queue)},\ninputs=${formattedInputs}${data.tag ? `,\ntag=${JSON.stringify(data.tag)}` : ''})`;
+  const optionalArgs = (['tag', 'output_bucket', 'output_prefix'] as const)
+    .filter((name) => data[name])
+    .map((name) => `,\n${name}=${JSON.stringify(data[name])}`)
+    .join('');
+  return `maap.submit_job(process_id=${data.processID},\nqueue=${JSON.stringify(data.queue)},\ninputs=${formattedInputs}${optionalArgs})`;
 };
 
 /**

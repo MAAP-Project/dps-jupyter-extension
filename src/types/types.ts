@@ -76,4 +76,6 @@ export interface JobExecution {
   inputs: Record<string, any>;
   queue: string;
   tag?: string;
+  output_bucket?: string;
+  output_prefix?: string;
 }

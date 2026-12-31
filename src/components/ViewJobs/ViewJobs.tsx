@@ -20,12 +20,8 @@ import {
 } from '../../types/api';
 import { InitialJobData } from '../../types/types';
 import { CopyableField } from '../CopyableField/CopyableField';
-import {
-  calculateDuration,
-  getOutputWorkspacePath,
-  handleCopyToClipboard,
-  openSubmitJobs,
-} from '../../utils/generic';
+import { calculateDuration, handleCopyToClipboard, openSubmitJobs } from '../../utils/generic';
+import { getOutputS3Uri, getOutputWorkspacePath, JobOutput } from '../../utils/outputTarget';
 import { TokenModal } from '../TokenModal/TokenModal';
 
 interface ViewJobsProps {
@@ -328,11 +324,10 @@ export const ViewJobs = ({ app }: ViewJobsProps): JSX.Element => {
     }
   };
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  async function navigateToFolder(outputObj: any[]): Promise<void> {
+  async function navigateToFolder(output: JobOutput): Promise<void> {
     const contents = app.serviceManager.contents;
 
-    const outputPath = getOutputWorkspacePath(outputObj);
+    const outputPath = getOutputWorkspacePath(output);
     if (outputPath) {
       contents
         .get(outputPath)
@@ -680,13 +675,19 @@ export const ViewJobs = ({ app }: ViewJobsProps): JSX.Element => {
                             Output ID: {selectedJobResults.additionalProp1.id}
                             <button
                               className="st-button"
-                              onClick={() =>
-                                navigateToFolder(selectedJobResults.additionalProp1.links)
-                              }
+                              disabled={!getOutputWorkspacePath(selectedJobResults.additionalProp1)}
+                              onClick={() => navigateToFolder(selectedJobResults.additionalProp1)}
                             >
                               Open in Workspace
                             </button>
                           </Box>
+                          {!getOutputWorkspacePath(selectedJobResults.additionalProp1) &&
+                            getOutputS3Uri(selectedJobResults.additionalProp1) && (
+                              <CopyableField
+                                label="S3 URI"
+                                value={getOutputS3Uri(selectedJobResults.additionalProp1)}
+                              />
+                            )}
                           {Array.isArray(selectedJobResults.additionalProp1.links) && (
                             <Box sx={{ marginTop: 1 }}>
                               <Box sx={{ marginTop: 1, display: 'grid', gap: 1 }}>
